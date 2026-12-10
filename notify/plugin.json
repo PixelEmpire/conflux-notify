@@ -1,0 +1,20 @@
+{
+  "id": "notify",
+  "name": "Conflux Notify",
+  "version": "1.0.0",
+  "summary": "Send notes, approvals and publishes to Slack, Discord, Microsoft Teams or any webhook.",
+  "description": "Conflux Notify posts Conflux notifications to your studio's chat: review notes and replies, client notes, version approvals, publishes, failed review media, and anything other plugins raise.\n\n- Slack, Discord and Microsoft Teams (Workflows webhooks), plus a plain JSON webhook for trackers and in-house tools, signed with HMAC if you like.\n- One studio channel, and optionally each project's own channel.\n- Slack and Discord direct messages: choose per kind whether it goes to the channel, to the people it's for, or both.\n- Pick what each channel sends, whether client notes go out, and @mention the people a notification is for.\n- Open in Conflux buttons that jump straight to the version and note.\n\nWebhook URLs are kept in the studio's secrets file, never in the database, and are only read by the Conflux sender.",
+  "author": "PixelEmpire",
+  "group": "Notifications",
+  "icon": "icon.svg",
+  "dccs": [
+    "standalone",
+    "service"
+  ],
+  "entry": "plugin.py:register",
+  "enabled_by_default": true,
+  "min_conflux": "1.0",
+  "license": "MIT",
+  "tier": "free",
+  "repository": "https://github.com/PixelEmpire/conflux-notify"
+}

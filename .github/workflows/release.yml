@@ -1,0 +1,99 @@
+# Release workflow for a supplied plugin repository (conflux-notify, conflux-deadline, ...).
+# Copy to .github/workflows/release.yml in the plugin's repository. Pushing a tag like v1.2.0 then:
+#   1. builds and signs the plugin package (.cfxp) with the Conflux signing key,
+#   2. attaches it to a GitHub release of the plugin repository,
+#   3. adds it to the public Conflux Exchange index (PixelEmpire/conflux-exchange): the package goes in its
+#      packages/ folder and exchange.json gets the new version, so every studio sees it on its next check.
+#
+# The secrets live in a GitHub Environment called "release" (Settings > Environments > New environment):
+#   - Required reviewers: you. Every release then waits for your Approve before it can use the signing key.
+#   - Deployment branches and tags: "Selected branches and tags", add the tag rule v*.
+#   - Environment secrets:
+#       CONFLUX_SIGNING_KEY   the text of the signing key .pem (python -m core.plugin_packages keygen)
+#       CONFLUX_REPO_TOKEN    a fine-grained token that can read PixelEmpire/Conflux and write
+#                             PixelEmpire/conflux-exchange
+#   Don't also add them as repository secrets: then any workflow could read them without approval.
+#
+# The plugin folder is the repository root (plugin.json at the top); set PLUGIN_DIR if it lives in a subfolder.
+# Release notes come from the tag message (git tag -a v1.2.0 -m "What's new").
+# The plugin's Exchange page comes from plugin.json (name, summary, description, group, license, ...) and from an
+# optional exchange/ folder (icon.svg or icon.png, shots/*.png) in the plugin folder or at the repository root.
+# It is copied into the Exchange with each release and is never part of the package.
+
+name: Release to the Conflux Exchange
+
+on:
+  push:
+    tags: ["v*"]
+
+env:
+  PLUGIN_DIR: "notify"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    environment: release  # waits for approval; the secrets below come from this environment only
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: plugin
+          fetch-depth: 0
+
+      - uses: actions/checkout@v4
+        with:
+          repository: PixelEmpire/Conflux
+          ref: development
+          token: ${{ secrets.CONFLUX_REPO_TOKEN }}
+          path: conflux
+
+      - uses: actions/checkout@v4
+        with:
+          repository: PixelEmpire/conflux-exchange
+          token: ${{ secrets.CONFLUX_REPO_TOKEN }}
+          path: exchange
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check the tag matches plugin.json
+        run: |
+          version=$(python -c "import json;print(json.load(open('plugin/${PLUGIN_DIR}/plugin.json'))['version'])")
+          test "v${version}" = "${GITHUB_REF_NAME}" || { echo "Tag ${GITHUB_REF_NAME} but plugin.json says ${version}"; exit 1; }
+
+      - name: Build and sign the package
+        env:
+          CONFLUX_SIGNING_KEY: ${{ secrets.CONFLUX_SIGNING_KEY }}
+        run: |
+          pip install "cryptography>=42" pyyaml
+          cd conflux
+          python -m core.plugin_packages build "../plugin/${PLUGIN_DIR}" --key env --out ../dist
+          ls -l ../dist
+
+      - name: Attach it to a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd plugin
+          notes=$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}")
+          gh release create "${GITHUB_REF_NAME}" ../dist/*.cfxp --title "${GITHUB_REF_NAME}" --notes "${notes:-Release ${GITHUB_REF_NAME}}"
+
+      - name: Add it to the Conflux Exchange
+        run: |
+          package=$(ls dist/*.cfxp)
+          name=$(basename "$package")
+          mkdir -p exchange/packages
+          cp "$package" "exchange/packages/$name"
+          notes=$(git -C plugin tag -l --format='%(contents)' "${GITHUB_REF_NAME}")
+          cd conflux
+          python -m core.exchange add "../exchange/packages/$name" --index ../exchange/exchange.json \
+            --url "packages/$name" --notes "${notes}" --listing "../plugin/${PLUGIN_DIR}" --listing ../plugin
+          python -m core.exchange check ../exchange/exchange.json
+          cd ../exchange
+          git config user.name "conflux-release"
+          git config user.email "conflux-release@users.noreply.github.com"
+          git add -A exchange.json "packages/$name" icons shots
+          git commit -m "Add $name"
+          git push

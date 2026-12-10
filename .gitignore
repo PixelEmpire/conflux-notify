@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Conflux Notify
+*.cfxp
+*.pem
+secrets*.yaml
