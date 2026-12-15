@@ -78,7 +78,12 @@ jobs:
         run: |
           cd plugin
           notes=$(git tag -l --format='%(contents)' "${GITHUB_REF_NAME}")
-          gh release create "${GITHUB_REF_NAME}" ../dist/*.cfxp --title "${GITHUB_REF_NAME}" --notes "${notes:-Release ${GITHUB_REF_NAME}}"
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            # a re-run after a later step failed: replace the package on the release made the first time
+            gh release upload "${GITHUB_REF_NAME}" ../dist/*.cfxp --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" ../dist/*.cfxp --title "${GITHUB_REF_NAME}" --notes "${notes:-Release ${GITHUB_REF_NAME}}"
+          fi
 
       - name: Add it to the Conflux Exchange
         run: |
